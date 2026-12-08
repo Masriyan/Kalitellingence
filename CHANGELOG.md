@@ -5,32 +5,48 @@ All notable changes to Kalitelligence will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0] - 2026-12-08
 
 ### Added
-- Modular architecture with separated components
-- REST API for external integrations
-- Unit and integration test suite
-- STIX/TAXII support for threat intelligence sharing
-- Multi-user support with role-based access control
-- Web UI dashboard for real-time monitoring
-- PDF and DOCX report generation
-- Automated backup strategy
-- SIEM integrations (Splunk, ELK, QRadar)
-- Ticketing system connectors (Jira, ServiceNow, TheHive)
-- Threat intel platform integrations (MISP, OpenCTI)
+- Distro-agnostic installer: apt/dnf/pacman/zypper detection + per-distro package mapping,
+  firewall baseline (ufw/firewalld/iptables), `--dry-run` for both installers
+- `ti-doctor`: verify / --fix / --uninstall / --purge
+- `ti-config`: redacting config viewer, `--set` (non-secrets) / `--set-secret` (hidden prompt)
+- Real STIX 2.1 export (identity + indicators + relationships, deterministic IDs)
+- `ti-playbook --builtin` engine: recon, ioc-monitor, daily-report without Ansible
+- `ti-report --format pdf` via pandoc/wkhtmltopdf/weasyprint/chromium
+- `ti-feeds --since/--only/--export/--json` + automatic schema migrations
+- `iocgrab --defang/--min-confidence`, real counts + confidence column
+- `quick-recon --resume/--diff/--dry-run`, `ti-dashboard --once/--json`,
+  `ti-update --rollback/--list`, `webshot --skip-existing`
+- API hardening: localhost bind, Bearer token, security headers, `/api/v1/ioc/enrich`
+- `verify-local.sh`: rootless static + mocked verification harness
 
 ### Changed
-- Refactored monolithic script into modular components
-- Improved error handling and logging standardization
-- Enhanced security with input sanitization and signature verification
-- Updated dependency management with version pinning
+- Unknown CLI flags are now fatal (were silently ignored)
+- Config is merged on re-install instead of overwritten (API keys survive)
+- All installers idempotent (no duplicate bashrc/torrc/cron entries)
+- PD tools and pip packages pinned/floored
+- `ti-notify` builds JSON safely and installs without webhooks
+- Offensive tools stay explicit opt-in on every preset
 
 ### Fixed
-- Command injection vulnerabilities
-- Race conditions in parallel executions
-- Inconsistent logging formats
-- Hardcoded path issues
+- `ti-enrich` Shodan NameError (out-of-scope variable)
+- `ti-report --format pdf` silently producing nothing
+- `ti-export recon|feeds` commands that existed only in docs
+- `ti-api /api/v1/ioc/enrich` endpoint documented but absent
+- IPv4 regex that could not match; CSV count column always 1
+- Cron installed for root instead of the real user
+
+## [Unreleased]
+
+### Planned
+- Multi-user support with role-based access control
+- Encrypted configuration storage
+- SIEM/TIP connectors (Splunk, ELK, MISP, OpenCTI, TheHive)
+- PDF/DOCX report templates gallery
+- Automated backup strategy
+- Kubernetes deployment manifests
 
 ## [2.0] - 2024-12-10
 
@@ -92,6 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|-------------|--------------|
+| 3.0 | 2026-12-08 | Hardened Edition: distro-agnostic install, ti-doctor/ti-config, real STIX 2.1 + PDF, builtin playbooks, verified |
 | 2.0 | 2024-12-10 | Enhanced Edition with automation, reporting, parallel processing |
 | 1.0 | 2024-06-15 | Initial release with core TI capabilities |
 
@@ -99,19 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Upcoming Releases
 
-### v2.1 (Planned - Q1 2025)
-- PDF report generation
-- DOCX/Excel export
-- Enhanced correlation engine
+### v3.1 (Planned)
+- SIEM/TIP connectors and TheHive/Jira ticket export
+- Report template gallery (PDF/DOCX)
 - Web UI dashboard (beta)
-- Collaborative features
-- Cloud storage integration
-
-### v3.0 (Future - Q3 2025)
-- Machine learning threat scoring
-- Automated threat hunting
-- API integrations (MISP, OpenCTI, etc.)
-- Real-time alerting
-- Custom plugin system
-- Kubernetes support
-- Infrastructure as Code (Terraform/Ansible)
+- Collaborative case features
+- Automated backup strategy

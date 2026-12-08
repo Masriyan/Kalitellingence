@@ -1,604 +1,207 @@
-# Troubleshooting Guide
+# Troubleshooting Guide (v3.0)
 
-## Common Issues and Solutions
+Applies to `kalitelligence.sh` + `kalitelligence-v3-features.sh` v3.0.
+All paths/flags below are verified against the scripts.
 
-This guide helps you resolve common issues encountered when using Kalitelligence.
+Start every session with:
 
----
-
-## Installation Issues
-
-### Issue: Script fails with "Permission denied"
-
-**Symptoms:**
 ```bash
-bash: ./kalitelligence.sh: Permission denied
-```
-
-**Solution:**
-```bash
-chmod +x kalitelligence.sh
-sudo ./kalitelligence.sh --preset passive
+ti-doctor --verify
+tail -50 /var/log/ti-suite/install-*.log
 ```
 
 ---
 
-### Issue: "Run as root" error
+## Install
 
-**Symptoms:**
-```bash
-[ERROR] Run as root (e.g., sudo $0)
-```
-
-**Solution:**
+### `EUID / "run as root"` error
 ```bash
 sudo ./kalitelligence.sh --preset passive
+sudo ./kalitelligence-v3-features.sh --all
 ```
 
----
-
-### Issue: Installation hangs during package installation
-
-**Symptoms:**
-- Script appears stuck at "Installing packages..."
-- No progress for several minutes
-
-**Causes:**
-1. Slow network connection
-2. Package repository issues
-3. Large number of packages to install
-
-**Solutions:**
-
-**Option 1: Wait it out**
-- Some installations can take 5-10 minutes on slow connections
-
-**Option 2: Check network**
+### Permission denied on the script
 ```bash
-ping -c 4 archive.kali.org
+chmod +x kalitelligence.sh kalitelligence-v3-features.sh verify-local.sh
 ```
 
-**Option 3: Update package lists manually**
-```bash
-sudo apt update
-sudo ./kalitelligence.sh --preset passive
-```
-
-**Option 4: Reduce parallel jobs**
+### Hangs on package install
+Usually slow mirror or too much parallelism:
 ```bash
 sudo ./kalitelligence.sh --preset passive --parallel 2
+# apt-family only: update lists manually
+sudo apt update && sudo ./kalitelligence.sh --preset passive
+```
+
+### Package skipped on my distro
+v3 maps packages per manager (apt/dnf/pacman/zypper) and **skips** what your distro
+does not ship (e.g. `autopsy` on Arch, `torbrowser-launcher` on Fedora).
+This is expected — check the log to confirm:
+```bash
+grep -i "no native package" /var/log/ti-suite/install-*.log
+```
+Install the missing piece from your distro or Flatpak if you need it.
+
+### No supported package manager
+The installer logs a warning and continues with Go/pip/git tools only.
+Install `git curl python3` via your distro first for the full set.
+
+### Unknown option / unknown preset
+v3 fails fast (older versions only warned). Check spelling:
+```bash
+./kalitelligence.sh --help
+./kalitelligence-v3-features.sh --help
 ```
 
 ---
 
-### Issue: Disk space running low
+## Helpers
 
-**Symptoms:**
+### Command not found after install
 ```bash
-[ERROR] Not enough disk space
-```
-
-**Solution:**
-```bash
-# Check available space
-df -h
-
-# Clean up package cache
-sudo apt clean
-
-# Remove unused kernels
-sudo apt autoremove --purge
-
-# Check large files
-sudo du -sh /* | sort -h | tail -10
-```
-
-**Minimum Requirements:**
-- Passive preset: 5GB free space
-- Full preset: 15GB free space
-- With Docker: Additional 5GB
-
----
-
-### Issue: Tool installation failures
-
-**Symptoms:**
-```bash
-[WARN] Failed to install tool-name
-```
-
-**Solutions:**
-
-**Check which tools failed:**
-```bash
-grep -i "failed" /var/log/ti-suite/install-*.log
-```
-
-**Retry specific tool category:**
-```bash
-# Re-run with custom preset to skip already installed tools
-sudo ./kalitelligence.sh --preset custom --with-osint
-```
-
-**Manual installation:**
-```bash
-# Example for failed Python tool
-pip3 install tool-name
-
-# Example for failed Go tool
-go install github.com/user/tool@latest
-```
-
----
-
-## Runtime Issues
-
-### Issue: Command not found after installation
-
-**Symptoms:**
-```bash
-bash: ti-dashboard: command not found
-```
-
-**Solution:**
-```bash
-# Reload bash configuration
+bash -l -c 'command -v ti-health'   # new login shell? -> source ~/.bashrc
 source ~/.bashrc
-
-# Or start a new terminal session
-
-# Verify aliases are loaded
-alias | grep ti-
+ti-doctor --verify                   # shows exactly what is missing
 ```
 
----
-
-### Issue: Tor not connecting
-
-**Symptoms:**
-- `tor` service fails to start
-- Cannot access .onion sites
-
-**Solution:**
+### `quick-recon` says "invalid domain"
+The target must look like a real domain (`example.com`), not a URL or wildcard:
 ```bash
-# Check Tor status
-systemctl status tor
-
-# Restart Tor
-sudo systemctl restart tor
-
-# Check Tor logs
-journalctl -u tor -n 50
-
-# Verify Tor circuit
-curl --socks5-hostname 127.0.0.1:9050 https://check.torproject.org
+quick-recon -d example.com --deep     # not https://example.com/*
 ```
 
-**If still failing:**
+### Recon tools missing individually
+`quick-recon` degrades: subfinder is required, everything else is optional.
+Check what degraded:
 ```bash
-# Reinstall Tor
-sudo apt install --reinstall tor torsocks
-
-# Check AppArmor
-sudo aa-status | grep tor
-```
-
----
-
-### Issue: Python virtual environment errors
-
-**Symptoms:**
-```bash
-ModuleNotFoundError: No module named 'requests'
-```
-
-**Solution:**
-```bash
-# Activate the virtual environment
-source ~/OSINT/venv/bin/activate
-
-# Install missing packages
-pip install requests
-
-# Or reinstall all requirements
-pip install -r ~/OSINT/requirements.txt
-```
-
----
-
-### Issue: SQLite database locked
-
-**Symptoms:**
-```bash
-sqlite3.Error: database is locked
-```
-
-**Solution:**
-```bash
-# Find processes using the database
-lsof ~/OSINT/feeds.db
-
-# Kill blocking processes
-kill <PID>
-
-# Or wait for process to complete
-
-# If persistent, remove lock file
-rm -f ~/OSINT/feeds.db-journal
-```
-
----
-
-### Issue: Reconnaissance timeout
-
-**Symptoms:**
-- `quick-recon` hangs or times out
-- Incomplete results
-
-**Solutions:**
-
-**Increase timeout:**
-```bash
-# Edit the script and increase TIMEOUT value
-# Or run with fewer parallel jobs
-quick-recon -d target.com --workers 2
-```
-
-**Check network connectivity:**
-```bash
-# Test DNS resolution
-dig target.com
-
-# Test HTTP connectivity
-curl -I https://target.com
-```
-
-**Run tools individually:**
-```bash
-# Instead of full recon, run specific tools
-subfinder -d target.com -o subs.txt
-httpx -l subs.txt -status-code
-```
-
----
-
-### Issue: Screenshots not generating
-
-**Symptoms:**
-- `webshot` produces empty output
-- Screenshot files are 0 bytes
-
-**Solution:**
-```bash
-# Install/reinstall Chromium
-sudo apt install --reinstall chromium
-
-# Install required dependencies
-sudo apt install xvfb x11-xkb-utils xfonts-100dpi xfonts-75dpi xfonts-cyrillic xfonts-scalable libcups2-dev libxkbcommon-x11-0
-
-# Test screenshot manually
-chromium --headless --screenshot=/tmp/test.png https://example.com
-
-# Check if screenshot was created
-ls -lh /tmp/test.png
-```
-
----
-
-### Issue: Notifications not sending
-
-**Symptoms:**
-- Slack/Discord notifications not received
-- No error messages
-
-**Solution:**
-```bash
-# Test webhook URL
-curl -X POST -H 'Content-type: application/json' \
-  --data '{"text":"Test message"}' \
-  YOUR_WEBHOOK_URL
-
-# Check configuration
-cat ~/OSINT/.config/kalitelligence.conf | grep webhook
-
-# Verify network connectivity
-curl -I https://hooks.slack.com
-curl -I https://discord.com
-```
-
-**For Slack:**
-- Ensure webhook URL is correct
-- Check Slack workspace permissions
-- Verify webhook hasn't been revoked
-
-**For Discord:**
-- Ensure webhook URL is correct
-- Check channel permissions
-- Verify webhook hasn't been deleted
-
----
-
-### Issue: IOC extraction returns nothing
-
-**Symptoms:**
-- `iocgrab` produces empty output
-- Known IOCs not detected
-
-**Solution:**
-```bash
-# Verify input file format
-cat iocs.txt
-
-# Try with explicit type
-iocgrab file.txt --type ip
-iocgrab file.txt --type domain
-
-# Check file encoding
-file iocs.txt
-
-# Convert to UTF-8 if needed
-iconv -f ISO-8859-1 -t UTF-8 iocs.txt > iocs_utf8.txt
-iocgrab iocs_utf8.txt
-```
-
----
-
-### Issue: Report generation fails
-
-**Symptoms:**
-- `ti-report` exits with error
-- Empty or incomplete reports
-
-**Solution:**
-```bash
-# Check if directory exists
-ls -la ~/Recon/target.com/
-
-# Verify report template
-ls -la /usr/local/share/kalitelligence/templates/
-
-# Run with debug mode
-ti-report ~/Recon/target.com/ --format html --debug
-
-# Check for missing data files
-find ~/Recon/target.com/ -name "*.txt" -o -name "*.json"
-```
-
----
-
-### Issue: Dashboard shows incorrect stats
-
-**Symptoms:**
-- `ti-dashboard` displays wrong numbers
-- Missing case information
-
-**Solution:**
-```bash
-# Refresh dashboard data
-ti-dashboard --refresh
-
-# Clear cache
-rm -rf /tmp/ti-dashboard-cache/
-
-# Check data sources
-ls -la ~/Cases/
-ls -la ~/OSINT/
-
-# Verify database integrity
-sqlite3 ~/OSINT/feeds.db "PRAGMA integrity_check;"
-```
-
----
-
-## Update Issues
-
-### Issue: ti-update fails
-
-**Symptoms:**
-```bash
-[ERROR] Failed to update
-```
-
-**Solution:**
-```bash
-# Manual update
-cd /workspace
-git pull origin main
-
-# Check for local changes
-git status
-
-# If conflicts, reset and reapply
-git stash
-git pull origin main
-git stash pop
-
-# Re-run installer
-sudo ./kalitelligence.sh --preset passive
-```
-
----
-
-### Issue: Version mismatch after update
-
-**Symptoms:**
-- Old commands still present
-- New features not available
-
-**Solution:**
-```bash
-# Force reload of bash configuration
-source ~/.bashrc
-
-# Or restart terminal
-
-# Verify version
-grep "Version" kalitelligence.sh
-
-# Clear any cached scripts
-hash -r
-```
-
----
-
-## Performance Issues
-
-### Issue: System becomes unresponsive during installation
-
-**Symptoms:**
-- High CPU usage
-- System lag
-
-**Solution:**
-```bash
-# Reduce parallel jobs
-sudo ./kalitelligence.sh --preset passive --parallel 2
-
-# Monitor resource usage
-htop
-iotop
-
-# Pause other applications
-
-# Consider adding swap space
-sudo fallocate -l 4G /swapfile
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
-```
-
----
-
-### Issue: Slow reconnaissance operations
-
-**Symptoms:**
-- Recon takes much longer than expected
-- Tools timing out
-
-**Solution:**
-```bash
-# Check network speed
-speedtest-cli
-
-# Reduce concurrent workers
-quick-recon -d target.com --workers 2
-
-# Skip heavy checks
-quick-recon -d target.com --light
-
-# Use cached results when available
-quick-recon -d target.com --cached
-```
-
----
-
-## Security Issues
-
-### Issue: Firewall blocking legitimate traffic
-
-**Symptoms:**
-- Cannot connect to certain services
-- UFW dropping packets
-
-**Solution:**
-```bash
-# Check UFW status
-sudo ufw status verbose
-
-# View denied packets
-sudo ufw log read | grep DENY
-
-# Add exceptions
-sudo ufw allow out 80/tcp
-sudo ufw allow out 443/tcp
-sudo ufw allow out 53/udp
-
-# Or disable UFW temporarily (not recommended)
-sudo ufw disable
-```
-
----
-
-### Issue: Certificate verification failures
-
-**Symptoms:**
-```bash
-SSL certificate problem: unable to get local issuer certificate
-```
-
-**Solution:**
-```bash
-# Update CA certificates
-sudo apt install --reinstall ca-certificates
-sudo update-ca-certificates
-
-# Check system time (certificates are time-sensitive)
-date
-
-# If behind proxy, configure proxy settings
-export HTTPS_PROXY=http://proxy:port
-```
-
----
-
-## Getting Help
-
-### Check Logs
-
-```bash
-# Installation logs
-ls -lt /var/log/ti-suite/
-
-# View latest log
-tail -100 /var/log/ti-suite/install-*.log
-
-# Search for errors
-grep -i "error\|fail" /var/log/ti-suite/*.log
-```
-
-### System Information
-
-When reporting issues, include:
-
-```bash
-# Kali version
-cat /etc/os-release
-
-# Python version
-python3 --version
-
-# Bash version
-bash --version
-
-# Available disk space
-df -h
-
-# Memory
-free -h
-
-# Installed tools version
 ti-health
 ```
 
-### Community Resources
+### `iocgrab` finds nothing
+```bash
+file suspect.txt                       # encoding? convert: iconv -f ISO-8859-1 -t UTF-8 a b
+iocgrab suspect.txt --defang           # restores hxxp / [.] / (dot) forms
+iocgrab suspect.txt --min-confidence 70
+```
 
-- **GitHub Issues**: https://github.com/Masriyan/Kalitellingence/issues
-- **GitHub Discussions**: https://github.com/Masriyan/Kalitellingence/discussions
-- **Documentation**: See other .md files in this repository
+### Webshots empty
+```bash
+command -v chromium || command -v google-chrome   # need one of these
+webshot https://example.com test.png
+KALI_DRY_RUN=1 webshot -l urls.txt      # dry-run first for big lists
+```
+
+### `ti-report -f pdf` errors
+PDF needs `pandoc` plus one renderer:
+```bash
+sudo apt install pandoc wkhtmltopdf    # Debian-family
+# Fedora: sudo dnf install pandoc wkhtmltopdf
+# Arch:   sudo pacman -S pandoc wkhtmltopdf
+```
+
+### Dashboard claims wrong numbers
+```bash
+ti-dashboard --once        # one snapshot, no loop
+ti-dashboard --json        # script-friendly
+sqlite3 ~/OSINT/ti-feeds.db "PRAGMA integrity_check;"
+```
+
+### Notifications never arrive
+```bash
+ti-config --show                       # redacted: confirms which webhooks exist
+ti-notify "test" --dry-run             # shows payload without sending
+curl -X POST -H 'Content-Type: application/json' \
+  --data '{"text":"test"}' "$SLACK_WEBHOOK"
+```
+If `ti-config --show` shows nothing, set the hooks:
+```bash
+ti-config --set-secret slack_webhook
+ti-config --set-secret discord_webhook
+```
 
 ---
 
-## Prevention Tips
+## Feeds / API / v3 modules
 
-1. **Always test in VM first** before production use
-2. **Keep system updated** with `sudo apt update && sudo apt upgrade`
-3. **Regular backups** of case data and configurations
-4. **Monitor disk space** regularly
-5. **Review logs** periodically for warnings
-6. **Use stable network** connection during installation
-7. **Read release notes** before updating
+### `ti-feeds` fails
+```bash
+source ~/.ti-venv/bin/activate && pip install -q feedparser   # missing parser
+ti-feeds --fetch
+sqlite3 ~/OSINT/ti-feeds.db "SELECT COUNT(*) FROM feeds;"
+```
+
+### Old DB migrated?
+v3 migrates automatically (`PRAGMA user_version` → 2). If a pre-v3 DB errors:
+```bash
+cp ~/OSINT/ti-feeds.db ~/OSINT/ti-feeds.db.bak
+rm ~/OSINT/ti-feeds.db && ti-feeds --fetch
+```
+
+### API won't start
+```bash
+journalctl -u ti-api -n 50
+sudo systemctl restart ti-api
+curl -H "Authorization: Bearer $(python3 -c "import json;print(json.load(open('$HOME/.ti-suite/config.json'))['api_token'])")" \
+  http://127.0.0.1:8080/health
+```
+No systemd (container/WSL)? Run manually — see [FEATURES_V3](FEATURES_V3.md#running-without-systemd).
+
+### API returns 401
+Every `/api/v1/*` endpoint needs the token:
+```bash
+ti-config --show | grep -o '"api_token":.*'   # redacted on purpose
+# get it: python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.ti-suite/config.json')))['api_token'])"
+```
+
+### `ti-enrich` returns nothing
+No keys configured is the normal cause:
+```bash
+ti-config --set-secret vt_api_key
+ti-config --set-secret shodan_api_key
+ti-enrich 8.8.8.8 -t ipv4 -j
+```
+
+### Playbook fails
+```bash
+ti-playbook recon --builtin --vars domain=example.com            # no Ansible needed
+ansible-playbook /opt/ti-playbooks/recon.yml --syntax-check     # Ansible path
+```
 
 ---
 
-**Last Updated**: December 2024  
-**Document Version**: 1.0
+## Updates / rollback
+
+```bash
+sudo ti-update --list        # available snapshots
+sudo ti-update --rollback    # restore latest helper snapshot
+ti-doctor --verify           # confirm state after rollback
+```
+
+If a system upgrade broke tools, roll back helpers first, then re-run the
+main installer for the affected preset.
+
+---
+
+## Services & firewall
+
+```bash
+sudo systemctl restart tor && systemctl status tor
+sudo ti-doctor --verify
+# custom firewall already in place? skip ours:
+sudo ./kalitelligence.sh --preset passive --no-ufw
+```
+
+---
+
+## Reporting an issue
+
+Include:
+```bash
+cat /etc/os-release | head -2
+ti-doctor --verify
+tail -100 /var/log/ti-suite/install-*.log
+grep -i "error\|fail" /var/log/ti-suite/*.log | tail -20
+```
+
+- Issues: https://github.com/Masriyan/Kalitelligence/issues
+- Security bugs: see [SECURITY.md](SECURITY.md) — do not open public issues.

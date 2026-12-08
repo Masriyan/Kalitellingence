@@ -1,654 +1,165 @@
-# Kalitelligence v3.0 - New Features Documentation
+# Kalitelligence v3 — Feature Documentation
 
-## 🎉 What's New in Version 3.0
+Installed by `kalitelligence-v3-features.sh` **after** the core `kalitelligence.sh`.
+Non-interactive: `sudo ./kalitelligence-v3-features.sh --all`
+(or `--only api,enrich`, `--force`, `--list` for status).
 
-Kalitelligence v3.0 introduces enterprise-grade features to enhance your threat intelligence operations with automation, API integration, and advanced analytics.
-
----
-
-## 📋 Table of Contents
-
-1. [REST API Server](#rest-api-server)
-2. [Terminal UI Dashboard](#terminal-ui-dashboard)
-3. [IOC Enrichment](#ioc-enrichment)
-4. [Export Tools](#export-tools)
-5. [Playbook Automation](#playbook-automation)
-6. [Installation](#installation)
-7. [Usage Examples](#usage-examples)
-8. [API Reference](#api-reference)
+**Verify**: `./verify-local.sh` (compiles every embedded tool, runs dry-run matrix).
+Re-run safe: modules are skipped when already installed (`.v3-<module>` markers).
 
 ---
 
-## 🌐 REST API Server
+## 1. REST API (`ti-api`)
 
-### Overview
-A production-ready REST API that provides programmatic access to all Kalitelligence features. Perfect for integration with SIEMs, SOAR platforms, and custom applications.
+FastAPI server with OpenAPI docs, Bearer auth, localhost-only by default.
 
-### Features
-- **OpenAPI/Swagger Documentation** - Interactive API docs at `/docs`
-- **CORS Support** - Cross-origin requests enabled
-- **Async Operations** - Background task processing
-- **Authentication Ready** - Framework for API key authentication
-- **Health Checks** - System monitoring endpoints
-
-### Installation
 ```bash
-sudo ./kalitelligence-v3-features.sh
-# Select option 1 or 6 (All Features)
+sudo ./kalitelligence-v3-features.sh --only api
+sudo systemctl start ti-api      # systemd; see below if you have none
 ```
 
-Or manually:
+Docs: `http://127.0.0.1:8080/docs` (bind/port from `~/.ti-suite/config.json`:
+`api_bind`, `api_port` — default `127.0.0.1:8080`).
+
+### Auth
+A Bearer token is generated at install into `~/.ti-suite/config.json` (`api_token`).
+All `/api/v1/*` endpoints require it:
+
 ```bash
-sudo systemctl start ti-api
-sudo systemctl enable ti-api
+TOKEN=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.ti-suite/config.json')))['api_token'])")
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/stats
 ```
 
 ### Endpoints
+| Method | Endpoint | Notes |
+|--------|----------|-------|
+| GET | `/health` | unauthenticated liveness |
+| GET | `/api/v1/stats` | cases / recon jobs / feed items |
+| POST | `/api/v1/ioc/extract` | `{"text": "...", "ioc_types": [...]}` |
+| POST | `/api/v1/ioc/enrich` | delegates to `ti-enrich`; caches apply |
+| POST | `/api/v1/recon/start` | background `quick-recon`; returns job id + output dir |
+| GET/POST | `/api/v1/cases` | list / create (validated slugs + types) |
+| GET | `/api/v1/feeds` | `?feed=&limit=` (max 200) |
+| GET | `/api/v1/feeds/search` | `?query=` (min 3 chars) |
 
-#### Health Check
+### Running without systemd
 ```bash
-curl http://localhost:8080/health
+TI_API_TOKEN="$TOKEN" ~/.ti-venv/bin/python /opt/ti-api/main.py
+# venv falls back to system python3 if ~/.ti-venv is absent
 ```
 
-**Response:**
-```json
-{
-  "status": "healthy",
-  "version": "3.0.0",
-  "timestamp": "2024-01-15T10:30:00"
-}
-```
-
-#### Extract IOCs from Text
-```bash
-curl -X POST http://localhost:8080/api/v1/ioc/extract \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Malicious IP: 192.168.1.100, Domain: evil.com, Hash: abc123...",
-    "ioc_types": ["ipv4", "domain", "md5"]
-  }'
-```
-
-#### Start Reconnaissance
-```bash
-curl -X POST http://localhost:8080/api/v1/recon/start \
-  -H "Content-Type: application/json" \
-  -d '{
-    "domain": "example.com",
-    "deep": true,
-    "screenshot": true,
-    "parallel": 8
-  }'
-```
-
-#### List Cases
-```bash
-curl http://localhost:8080/api/v1/cases
-```
-
-#### Create Case
-```bash
-curl -X POST http://localhost:8080/api/v1/cases \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Phishing Campaign Investigation",
-    "case_type": "incident",
-    "client": "ACME Corp",
-    "ticket": "INC-2024-001"
-  }'
-```
-
-#### Search Threat Feeds
-```bash
-curl "http://localhost:8080/api/v1/feeds/search?query=ransomware"
-```
-
-#### Get Statistics
-```bash
-curl http://localhost:8080/api/v1/stats
-```
-
-### Configuration
-Edit `/opt/ti-api/main.py` to customize:
-- Port (default: 8080)
-- CORS origins
-- Rate limiting
-- Authentication
+### Exposing beyond localhost
+Change `api_bind` via `ti-config --set api_bind 0.0.0.0` **only behind** a reverse
+proxy with TLS + auth — the service itself is single-token auth.
 
 ---
 
-## 🖥️ Terminal UI Dashboard
+## 2. Terminal UI (`ti-tui`)
 
-### Overview
-A beautiful, real-time terminal-based dashboard using Rich library for monitoring cases, recon jobs, and system statistics.
+Rich-based live dashboard.
 
-### Features
-- **Live Updates** - Real-time data refresh
-- **Color-Coded Panels** - Easy visual scanning
-- **System Metrics** - Disk, uptime, resource usage
-- **Case Management** - View active investigations
-- **Recon Monitoring** - Track ongoing scans
-
-### Installation
 ```bash
-sudo ./kalitelligence-v3-features.sh
-# Select option 2 or 6 (All Features)
-```
-
-### Usage
-```bash
+sudo ./kalitelligence-v3-features.sh --only tui
 ti-tui
 ```
 
-### Display
-```
-┌─────────────────────────────────────────────────────────────┐
-│ 🎯 Kalitelligence Dashboard        2024-01-15 10:30:00     │
-├──────────────────┬──────────────────────────────────────────┤
-│ 📁 Active Cases  │  📊 System Stats                         │
-│ CASE-2024-001    │  Disk Used: 45 GB (62%)                  │
-│ CASE-2024-002    │  Disk Free: 28 GB                        │
-│ CASE-2024-003    │  Uptime: up 2 days, 3 hours              │
-│                  │                                          │
-│ 🔍 Recent Recon  │  Total Cases: 15                         │
-│ example.com      │  Total Recon Jobs: 47                    │
-│ test.org         │                                          │
-│ target.net       │                                          │
-└──────────────────┴──────────────────────────────────────────┘
-│ Commands: q=Quit | r=Refresh | c=New Case | s=Stats         │
-└─────────────────────────────────────────────────────────────┘
-```
+Shows active cases, recent recon, system stats, latest feeds. `Ctrl+C` exits.
 
 ---
 
-## 🔬 IOC Enrichment
+## 3. IOC enrichment (`ti-enrich`)
 
-### Overview
-Automatically enrich Indicators of Compromise with threat intelligence from VirusTotal, Shodan, and other sources. Calculate risk scores for prioritization.
+VirusTotal + Shodan enrichment with retries, 24 h on-disk cache, risk scoring.
 
-### Features
-- **Multi-Source Enrichment** - VT, Shodan, more coming
-- **Risk Scoring** - 0-100 score with severity levels
-- **Multiple IOC Types** - IPs, domains, hashes, emails
-- **JSON Output** - Easy integration with other tools
-- **API Key Management** - Store keys in config
-
-### Installation
 ```bash
-sudo ./kalitelligence-v3-features.sh
-# Select option 3 or 6 (All Features)
+sudo ./kalitelligence-v3-features.sh --only enrich
+ti-config --set-secret vt_api_key
+ti-config --set-secret shodan_api_key
+ti-enrich 8.8.8.8 -t ipv4
+ti-enrich evil.com -t domain -j            # JSON (what the API consumes)
+ti-enrich <hash> -t sha256 --no-cache     # bypass the cache
+KALI_DRY_RUN=1 ti-enrich x -t domain       # shows redacted key status, no calls
 ```
 
-### Configure API Keys
-```bash
-# Edit config file
-nano ~/.ti-suite/config.json
+| Score | Level | Meaning |
+|-------|-------|---------|
+| 75–100 | critical | investigate now |
+| 50–74 | high | priority review |
+| 25–49 | medium | monitor |
+| 0–24 | low | informational |
 
-# Add your keys:
-{
-  "vt_api_key": "YOUR_VIRUSTOTAL_KEY",
-  "shodan_api_key": "YOUR_SHODAN_KEY"
-}
-```
-
-### Usage
-
-#### Single IOC Enrichment
-```bash
-ti-enrich 192.168.1.100 -t ipv4
-```
-
-**Output:**
-```
-============================================================
-IOC: 192.168.1.100 (ipv4)
-Timestamp: 2024-01-15T10:30:00
-Risk Score: 75/100 (CRITICAL)
-
-VirusTotal:
-  Detected: {'malicious': 8, 'suspicious': 2, 'clean': 65}
-  Reputation: -84
-
-Shodan:
-  Organization: Example ISP
-  Country: United States
-  Open Ports: 15
-  Vulnerabilities: 3
-============================================================
-```
-
-#### JSON Output
-```bash
-ti-enrich evil.com -t domain -j
-```
-
-**Output:**
-```json
-{
-  "ioc": "evil.com",
-  "type": "domain",
-  "timestamp": "2024-01-15T10:30:00",
-  "virustotal": {
-    "detected": {"malicious": 12, "suspicious": 3},
-    "reputation": -92
-  },
-  "risk_score": 85,
-  "risk_level": "critical"
-}
-```
-
-#### With Custom API Keys
-```bash
-ti-enrich abc123... -t sha256 --vt-key YOUR_KEY
-```
-
-### Supported IOC Types
-- `ipv4`, `ipv6`
-- `domain`
-- `url`
-- `md5`, `sha1`, `sha256`
-- `email`
-
-### Risk Score Calculation
-| Score Range | Level | Action |
-|------------|-------|--------|
-| 75-100 | Critical | Immediate investigation |
-| 50-74 | High | Priority review |
-| 25-49 | Medium | Monitor closely |
-| 0-24 | Low | Informational |
+Types: `ipv4 ipv6 domain url md5 sha1 sha256 email`. Shodan applies to `ipv4` only.
 
 ---
 
-## 📤 Export Tools
+## 4. Exports (`ti-export`)
 
-### Overview
-Export case data, IOCs, and threat intelligence in multiple formats including STIX 2.1 for sharing with other security tools.
-
-### Features
-- **Multiple Formats** - JSON, CSV, XML, STIX
-- **Bulk Export** - Export all cases or specific ones
-- **STIX 2.1 Support** - Industry-standard threat intel format
-- **Automated Timestamps** - Versioned exports
-
-### Installation
 ```bash
-sudo ./kalitelligence-v3-features.sh
-# Select option 4 or 6 (All Features)
+sudo ./kalitelligence-v3-features.sh --only export
+ti-export cases -o ~/Exports/cases.json
+ti-export cases --case CASE-20261208-acme -o ~/Exports/acme.json
+ti-export iocs -f csv -o ~/Exports/iocs.csv
+ti-export recon -o ~/Exports/recon.json
+ti-export feeds -o ~/Exports/feeds.json
+ti-export stix -o ~/Exports/threat-intel.stix.json
 ```
 
-### Usage
-
-#### Export All Cases
-```bash
-ti-export cases -o all-cases.json
-```
-
-#### Export Specific Case
-```bash
-ti-export cases -c CASE-2024-001 -o case-001.json
-```
-
-#### Export IOCs as CSV
-```bash
-ti-export iocs -f csv -o iocs.csv
-```
-
-#### Export as STIX Bundle
-```bash
-ti-export stix -o threat-intel.stix.json
-```
-
-**STIX Output:**
-```json
-{
-  "type": "bundle",
-  "id": "bundle--20240115-103000",
-  "objects": [
-    {
-      "type": "identity",
-      "spec_version": "2.1",
-      "id": "identity--kalitelligence",
-      "created": "2024-01-15T10:30:00Z",
-      "modified": "2024-01-15T10:30:00Z",
-      "name": "Kalitelligence TI Suite",
-      "identity_class": "system"
-    }
-  ]
-}
-```
-
-### Supported Commands
-| Command | Description | Formats |
-|---------|-------------|---------|
-| `cases` | Export case metadata | JSON |
-| `iocs` | Export extracted IOCs | JSON, CSV |
-| `stix` | Export STIX bundle | STIX JSON |
+- `iocs` merges all `~/OSINT/iocs-*.csv`, summing counts and maxing confidence.
+- `stix` emits a **valid STIX 2.1 bundle**: identity + indicators
+  (`ipv4-addr`, `domain-name`, `url`, `email-addr`, file hashes) +
+  `indicates` relationships, deterministic UUIDv5 IDs.
+- `--dry-run` via `KALI_DRY_RUN=1` prints what would be written.
 
 ---
 
-## ⚙️ Playbook Automation
+## 5. Playbooks (`ti-playbook`)
 
-### Overview
-Automate repetitive tasks with Ansible playbooks for reconnaissance, IOC monitoring, and report generation.
-
-### Features
-- **Pre-built Playbooks** - Recon, IOC monitoring, daily reports
-- **Custom Playbooks** - Create your own automation
-- **Variable Support** - Parameterize your workflows
-- **Scheduled Execution** - Run via cron or CI/CD
-
-### Installation
-```bash
-sudo ./kalitelligence-v3-features.sh
-# Select option 5 or 6 (All Features)
-```
-
-### Pre-built Playbooks
-
-#### Reconnaissance Automation
-```bash
-ti-playbook recon --vars domain=example.com
-```
-
-This playbook will:
-1. Create output directory
-2. Run subdomain enumeration (subfinder)
-3. Perform port scanning (naabu)
-4. HTTP probing (httpx)
-5. Generate summary report
-
-#### IOC Monitoring
-```bash
-ti-playbook ioc-monitor --vars 'iocs=["evil.com", "bad.org", "192.168.1.100"]'
-```
-
-Enriches multiple IOCs and saves results to JSON.
-
-#### Daily Report Generation
-```bash
-ti-playbook daily-report
-```
-
-Generates daily HTML report of all recon activities.
-
-### Custom Playbooks
-
-Create `/opt/ti-playbooks/custom.yml`:
-```yaml
----
-- name: Custom TI Workflow
-  hosts: localhost
-  connection: local
-  
-  vars:
-    target: "{{ domain }}"
-  
-  tasks:
-    - name: Run reconnaissance
-      shell: quick-recon -d {{ target }} --deep
-    
-    - name: Extract IOCs
-      shell: iocgrab ~/Recon/{{ target }}/report.md -o iocs.csv
-    
-    - name: Enrich IOCs
-      shell: ti-enrich $(cat iocs.csv) -t domain -j > enriched.json
-```
-
-Run custom playbook:
-```bash
-ti-playbook custom -f /opt/ti-playbooks/custom.yml --vars domain=target.com
-```
-
-### Integration with CI/CD
-
-Example GitHub Actions workflow:
-```yaml
-name: Daily TI Scan
-on:
-  schedule:
-    - cron: '0 2 * * *'
-
-jobs:
-  recon:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      
-      - name: Run Recon
-        run: |
-          ti-playbook recon --vars domain=${{ secrets.TARGET_DOMAIN }}
-      
-      - name: Upload Results
-        uses: actions/upload-artifact@v2
-        with:
-          name: recon-results
-          path: ~/Recon/
-```
-
----
-
-## 🚀 Installation
-
-### Quick Install (All Features)
-```bash
-# After running main kalitelligence.sh installation
-sudo ./kalitelligence-v3-features.sh
-# Select option 6 (All Features)
-```
-
-### Individual Feature Installation
-```bash
-sudo ./kalitelligence-v3-features.sh
-# Select options 1-5 individually
-```
-
-### Requirements
-- Python 3.8+
-- pip packages: fastapi, uvicorn, rich, requests, ansible
-- Root/sudo access
-- Kali Linux (recommended) or Ubuntu/Debian
-
-### Post-Installation Verification
-
-Check all commands are available:
-```bash
-which ti-api ti-tui ti-enrich ti-export ti-playbook
-```
-
-Check API server status:
-```bash
-systemctl status ti-api
-```
-
-Test API endpoint:
-```bash
-curl http://localhost:8080/health
-```
-
----
-
-## 📖 Usage Examples
-
-### Scenario 1: Automated Phishing Investigation
+Ansible playbooks in `/opt/ti-playbooks/` **plus** a native `--builtin` engine,
+so automation works even without Ansible installed.
 
 ```bash
-# 1. Create case
-new-case "Phishing Campaign Q1" --type incident --client "ACME Corp"
-
-# 2. Extract IOCs from email headers
-cat email_headers.txt | iocgrab -o phishing-iocs.csv
-
-# 3. Enrich IOCs
-while IFS=, read -r type value count; do
-  [[ "$type" == "type" ]] && continue  # Skip header
-  ti-enrich "$value" -t "$type" -j >> enriched.json
-done < phishing-iocs.csv
-
-# 4. Run reconnaissance on malicious domains
-ti-playbook recon --vars domain=phishing-domain.com
-
-# 5. Generate report
-ti-report ~/Cases/CASE-2024-phishing -o final-report.html
-
-# 6. Export for sharing
-ti-export cases -c CASE-2024-phishing -o case-export.json
-ti-export stix -o threat-intel.stix.json
+sudo ./kalitelligence-v3-features.sh --only playbooks
+ti-playbook recon --builtin --vars domain=example.com
+ti-playbook ioc-monitor --builtin --vars 'iocs=evil.com,1.2.3.4'
+ti-playbook daily-report --builtin
+ti-playbook recon --ansible --vars domain=example.com   # force Ansible path
+ti-playbook custom -f /opt/ti-playbooks/custom.yml     # Ansible only
 ```
 
-### Scenario 2: Continuous Monitoring
-
+Scheduled example (`crontab -e`):
 ```bash
-# Add to crontab for hourly IOC enrichment
-0 * * * * /usr/local/bin/ti-playbook ioc-monitor --vars 'iocs=["known-bad.com"]'
-
-# Daily report generation
-0 8 * * * /usr/local/bin/ti-playbook daily-report
-
-# Weekly tool updates
+0 * * * * /usr/local/bin/ti-playbook ioc-monitor --builtin --vars 'iocs=known-bad.com'
+0 8 * * * /usr/local/bin/ti-playbook daily-report --builtin
 0 3 * * 0 /usr/local/bin/ti-update
 ```
 
-### Scenario 3: API Integration with SIEM
+---
 
-```python
-import requests
-import json
+## Service & file map
 
-# Extract IOCs from SIEM alert
-alert_text = get_siem_alert()
-response = requests.post(
-    "http://localhost:8080/api/v1/ioc/extract",
-    json={"text": alert_text}
-)
-iocs = response.json()
-
-# Enrich each IOC
-for ioc in iocs['iocs'].get('domain', []):
-    enrichment = requests.post(
-        "http://localhost:8080/api/v1/ioc/enrich",
-        json={"ioc": ioc, "type": "domain"}
-    )
-    
-    # Send high-risk IOCs to SOAR
-    if enrichment.json()['risk_score'] >= 75:
-        trigger_soar_playbook(enrichment.json())
-```
+| Item | Location |
+|------|----------|
+| API app | `/opt/ti-api/main.py` |
+| API unit | `/etc/systemd/system/ti-api.service` |
+| Playbooks | `/opt/ti-playbooks/*.yml` |
+| Module markers | `/opt/ti-suite/.v3-<api\|tui\|enrich\|export\|playbooks>` |
+| Feature logs | `/var/log/ti-suite/feature-install-*.log` |
+| Shared lib | `/opt/ti-suite/lib/lib.sh` |
 
 ---
 
-## 🔗 API Reference
+## Troubleshooting (v3)
 
-### Base URL
-```
-http://localhost:8080
-```
+| Symptom | Fix |
+|---------|-----|
+| API 401 | pass the Bearer token (see Auth) |
+| API 503 "token not configured" | re-run installer (generates `api_token`) |
+| `ti-enrich` empty | set keys via `ti-config --set-secret` |
+| Playbook missing Ansible | default is `--builtin`; install Ansible only for `custom` |
+| Reinstall a module | `sudo ./kalitelligence-v3-features.sh --only <m> --force` |
 
-### Endpoints Summary
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| GET | `/system` | System information |
-| GET | `/api/v1/stats` | Suite statistics |
-| POST | `/api/v1/ioc/extract` | Extract IOCs from text |
-| POST | `/api/v1/recon/start` | Start recon job |
-| GET | `/api/v1/cases` | List cases |
-| POST | `/api/v1/cases` | Create case |
-| GET | `/api/v1/feeds` | Get TI feeds |
-| GET | `/api/v1/feeds/search` | Search feeds |
-
-### Interactive Documentation
-Visit `http://localhost:8080/docs` for Swagger UI with:
-- Try-it-out functionality
-- Request/response schemas
-- Authentication testing
-- Code generation
+Full guide: [TROUBLESHOOTING.md](TROUBLESHOOTING.md) · Upgrade: [UPGRADE_GUIDE.md](UPGRADE_GUIDE.md)
 
 ---
 
-## 🛠️ Troubleshooting
-
-### API Server Won't Start
-```bash
-# Check logs
-journalctl -u ti-api -f
-
-# Verify port availability
-netstat -tlnp | grep 8080
-
-# Restart service
-sudo systemctl restart ti-api
-```
-
-### TUI Display Issues
-```bash
-# Ensure terminal supports colors
-export TERM=xterm-256color
-
-# Reinstall dependencies
-source ~/.ti-venv/bin/activate
-pip install --upgrade rich textual
-```
-
-### IOC Enrichment Fails
-```bash
-# Verify API keys
-cat ~/.ti-suite/config.json
-
-# Test connectivity
-curl -H "x-apikey: YOUR_KEY" https://www.virustotal.com/api/v3/domains/google.com
-```
-
-### Playbook Errors
-```bash
-# Run with verbose output
-ansible-playbook /opt/ti-playbooks/recon.yml -vvv
-
-# Check Ansible version
-ansible --version
-
-# Reinstall Ansible
-sudo apt-get install --reinstall ansible
-```
-
----
-
-## 📝 Changelog
-
-### v3.0.0 (2024)
-- ✨ **NEW**: REST API server with OpenAPI documentation
-- ✨ **NEW**: Terminal UI dashboard with live updates
-- ✨ **NEW**: IOC enrichment with VirusTotal and Shodan
-- ✨ **NEW**: Export tools with STIX 2.1 support
-- ✨ **NEW**: Ansible playbook automation
-- 🔧 Enhanced error handling across all tools
-- 📚 Comprehensive API documentation
-- ⚡ Performance improvements
-
----
-
-## 🤝 Contributing
-
-Contributions welcome! Please:
-1. Fork the repository
-2. Create feature branch
-3. Submit pull request
-4. Update documentation
-
----
-
-## 📄 License
-
-MIT License - See LICENSE file for details
-
----
-
-## 📞 Support
-
-- Documentation: `/opt/ti-suite/README.md`
-- Issues: GitHub Issues
-- API Docs: `http://localhost:8080/docs`
-
----
-
-**Happy Hunting! 🎯**
+*Happy hunting. 🎯*

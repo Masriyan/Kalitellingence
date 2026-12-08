@@ -87,12 +87,10 @@ The process described here has several goals:
 
 ### Prerequisites
 
-- Kali Linux 2024.x or later
-- Root access (for installation testing)
-- Git
-- Bash 5.x+
-- Python 3.8+
-- At least 10GB free disk space
+- Any supported Linux (Kali, Debian, Ubuntu, Fedora, Arch, openSUSE) — static
+  work (`bash -n`, `shellcheck`, `./verify-local.sh`) needs no root and runs anywhere
+- Root access only for install testing (disposable VM/container)
+- Git, Bash 5.x+, Python 3.9+
 
 ### Fork & Clone
 
@@ -108,34 +106,44 @@ The process described here has several goals:
    ```
 4. Create a branch for your work:
    ```bash
-   git checkout -b feature/your-feature-name
+   git checkout -b feat/your-feature-name
    ```
+
+### Before opening a PR (required)
+
+```bash
+./verify-local.sh          # bash -n + shellcheck + embedded-python compile + dry-run matrix
+```
+
+All checks must pass. The harness extracts every heredoc-generated helper and
+runs it against stubbed binaries with `KALI_DRY_RUN=1` — if your helper can't
+run dry, it can't merge.
 
 ### Development Environment
 
-For development, use a test VM or container:
+For install testing, use a disposable VM or container — **never** run
+`sudo ./kalitelligence.sh` on your workstation (it changes firewall, torrc,
+cron, system packages):
 
 ```bash
-# Create a test directory
-mkdir -p ~/test-kalitelligence
-cd ~/test-kalitelligence
-
-# Copy your modified script
-cp /path/to/your/kalitelligence.sh .
-
-# Test in isolated environment
+# smallest-footprint smoke test (VM only)
 sudo ./kalitelligence.sh --preset custom --debug
+sudo ./kalitelligence-v3-features.sh --only export   # single module
+ti-doctor --verify
 ```
 
 ## Pull Request Process
 
 ### Before Submitting
 
-1. **Test your changes thoroughly** in a clean Kali installation
-2. **Ensure all existing tests pass** (if applicable)
-3. **Update documentation** if you're changing functionality
-4. **Add tests** for new features
-5. **Run linting checks** on your code
+1. **Test your changes** with `./verify-local.sh` (required) and, for installer
+   behavior changes, in a clean disposable VM (`--preset custom --debug` first)
+2. **Keep docs truthful**: every documented command/flag must be installed by
+   the scripts — update README/FEATURES_V3/TROUBLESHOOTING alongside code
+3. **Update CHANGELOG.md** under `[Unreleased]`
+4. **Add dry-run coverage**: new helpers must honor `KALI_DRY_RUN=1` and die on
+   bad input with a non-zero exit
+5. **Run linting**: `shellcheck -S error` on both installers
 6. **Squash commits** if you have multiple small commits
 
 ### PR Requirements
@@ -170,9 +178,10 @@ sudo ./kalitelligence.sh --preset custom --debug
 
 ### Bash Style Guide
 
-1. **Use `shellcheck`** for linting:
+1. **Use `shellcheck`** for linting (errors are the gate, warnings pre-existing):
    ```bash
-   shellcheck kalitelligence.sh
+   shellcheck -S error kalitelligence.sh kalitelligence-v3-features.sh
+   ./verify-local.sh
    ```
 
 2. **Function naming**: Use snake_case
@@ -241,34 +250,23 @@ sudo ./kalitelligence.sh --preset custom --debug
 
 ## Testing
 
-### Manual Testing
-
-Test your changes in these scenarios:
-
-1. **Clean installation**: Fresh Kali VM
-2. **Upgrade**: Existing installation
-3. **Different presets**: passive, darkweb, easm, dfir, full
-4. **Edge cases**: No network, low disk space, non-root user
-
-### Automated Testing
-
-Create test scripts in the `tests/` directory:
+### Rootless gate (always)
 
 ```bash
-#!/usr/bin/env bash
-# tests/test_installation.sh
-
-test_install_passive() {
-    echo "Testing passive preset..."
-    sudo ./kalitelligence.sh --preset passive --no-ufw
-    # Verify key tools are installed
-    command -v theharvester || return 1
-    command -v subfinder || return 1
-    return 0
-}
-
-test_install_passive
+./verify-local.sh
 ```
+
+Covers: `bash -n`, `shellcheck -S error`, embedded-Python compile, iocgrab
+counts/defang/confidence, feed migration+search+export, STIX bundle shape,
+enrich dry-run, and the bash helpers' dry-run/error matrix against stubs.
+
+### Manual install testing (disposable VM/container only)
+
+1. **Clean install**: fresh VM, `--preset custom --debug` first
+2. **Matrix**: at least two distros (e.g. Kali + Fedora) for package-mapping changes
+3. **Upgrade**: existing install → re-run → `ti-doctor --verify`
+4. **Edge cases**: no network, low disk, re-run idempotency (run twice, diff `~/.bashrc`/cron)
+5. **Destructive paths** (`--purge`, firewall): VM snapshots before/after
 
 ## Documentation
 

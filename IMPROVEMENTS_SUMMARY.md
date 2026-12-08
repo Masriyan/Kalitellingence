@@ -1,327 +1,63 @@
-# Kalitelligence - Project Improvement Summary
+# v3.0 Improvement Record
 
-## Overview
+Supersedes the Dec-2024 improvement summary. This file records what v3.0 (2026-12-08)
+actually changed, what it deliberately did **not** do, and what remains.
 
-This document summarizes the comprehensive improvements made to the Kalitelligence project based on the gap analysis. All critical documentation gaps have been filled, and the repository now follows industry best practices for open-source security tools.
+## What v3.0 shipped (verified by `verify-local.sh`)
 
----
+### Installer hardening
+- Distro detection (apt/dnf/pacman/zypper) + per-distro package mapping; skip-by-design
+  for packages a distro doesn't ship.
+- Strict CLI: unknown flags/presets/proxies fail; `--proxy`/`--parallel` validated.
+- Config merge (API keys survive reinstalls), `0600` perms.
+- Idempotent appends (bashrc, torrc, cron, aliases) and per-user cron ownership fix.
+- Go via distro package first, tarball fallback with checksum slot; PD tools pinned;
+  pip floors; venv receives git-tool requirements.
+- `KALI_DRY_RUN=1` + `--dry-run` across installers and every generated helper.
 
-## ✅ Completed Improvements
+### New operability surface
+- `ti-doctor --verify/--fix/--uninstall/--purge`, `ti-config --show/--set/--set-secret`.
+- `ti-update --rollback/--list` with real helper snapshots.
+- Shared `/opt/ti-suite/lib/lib.sh` sourced by all bash helpers.
 
-### 1. Documentation Enhancements
+### Helper fixes (each covered by the verify matrix)
+| Helper | Fix |
+|--------|-----|
+| quick-recon | domain validation, `--resume/--diff/--dry-run`, bounded screenshots, graceful degradation |
+| iocgrab | real counts + confidence, `--defang/--min-confidence/--json`, IPv4 regex fix |
+| ti-feeds | migrations, `--since/--only/--export/--json` |
+| ti-report | real PDF, escaped HTML, empty states, explicit unsupported-format error |
+| ti-dashboard | `--once/--json` |
+| new-case | type validation, findings register, dry-run |
+| webshot | `--skip-existing/--parallel`, URL validation, fixed single-file output |
+| ti-notify | safe JSON, installed unconditionally, rc=2 with no webhooks |
+| ti-api | Bearer auth, localhost bind, enrich endpoint, venv systemd unit |
+| ti-enrich | Shodan scope fix, retries/backoff, cache, redaction |
+| ti-export | real STIX 2.1 (+ `recon`/`feeds` commands that docs previously invented) |
+| ti-playbook | `--builtin` engine, validated vars |
 
-#### Created Missing Documentation Files
+## What v3.0 did NOT do (by design)
 
-| File | Purpose | Status |
-|------|---------|--------|
-| `CHANGELOG.md` | Version history and release notes | ✅ Created |
-| `CONTRIBUTING.md` | Contribution guidelines | ✅ Created |
-| `SECURITY.md` | Security policy and vulnerability reporting | ✅ Created |
-| `CODE_OF_CONDUCT.md` | Community guidelines | ✅ Created |
-| `ARCHITECTURE.md` | System architecture documentation | ✅ Created |
-| `TROUBLESHOOTING.md` | Common issues and solutions | ✅ Created |
+- No repo modularization (`lib/` tree): helpers stay generated heredocs + one shared lib.
+  Rationale: single-file installers remain copy-paste portable; the lib covers reuse.
+- No multi-user/RBAC, no encrypted config, no code signing (tracked in GAP_ANALYSIS.md).
+- No web UI, no ML scoring, no TAXII server, no SIEM/TIP push connectors.
+- No CI: `verify-local.sh` is the gate, runnable anywhere without root.
 
-#### Updated README.md
+## Docs reconciled
 
-- ✅ Fixed all references from `Kalitellingence` → `Kalitelligence`
-- ✅ Fixed script name references from `kali-ti-suite.sh` → `kalitelligence.sh`
-- ✅ Added badge shields for license, version, platform, contributors
-- ✅ Added Quick Navigation section linking to all documentation
-- ✅ Added Prerequisites section with system requirements
-- ✅ Updated installation commands with correct script name
-- ✅ Improved formatting and consistency
+README (v3.0, distro-neutral) · CHANGELOG (dated v3.0 entry) · TROUBLESHOOTING
+(verified paths/flags only) · SECURITY (real model + honest limitations) ·
+FEATURES_V3 (auth, enrich, builtin, STIX truth) · UPGRADE_GUIDE (correct paths,
+silent installs, rollback plan) · GAP_ANALYSIS (status register) · ARCHITECTURE
+(shipped vs planned tags) · CONTRIBUTING (verify gate) · AGENTS.md (agent deltas).
 
----
+## How to confirm
 
-### 2. Repository Structure
-
-```
-/workspace/
-├── .git/                          # Git repository
-├── .gitignore                     # Git ignore rules
-├── ARCHITECTURE.md                # ✅ NEW: System architecture
-├── CHANGELOG.md                   # ✅ NEW: Version history
-├── CODE_OF_CONDUCT.md             # ✅ NEW: Community guidelines
-├── CONTRIBUTING.md                # ✅ NEW: Contribution guide
-├── GAP_ANALYSIS.md                # Original gap analysis
-├── LICENSE                        # MIT License
-├── README.md                      # ✅ UPDATED: Main documentation
-├── SECURITY.md                    # ✅ NEW: Security policy
-├── TROUBLESHOOTING.md             # ✅ NEW: Troubleshooting guide
-├── image.png                      # Banner image
-└── kalitelligence.sh              # Main installation script
-```
-
----
-
-### 3. Key Features of New Documentation
-
-#### CHANGELOG.md
-- Follows [Keep a Changelog](https://keepachangelog.com/) format
-- Semantic versioning (v1.0, v2.0, etc.)
-- Documents all major features added in v2.0
-- Includes upcoming releases roadmap (v2.1, v3.0)
-- Clear categorization: Added, Changed, Deprecated, Removed, Fixed
-
-#### CONTRIBUTING.md
-- Comprehensive contribution guidelines
-- Bug report templates
-- Pull request process
-- Coding standards for Bash scripts
-- Security best practices for contributors
-- Testing guidelines
-- Development setup instructions
-
-#### SECURITY.md
-- Supported versions matrix
-- Vulnerability reporting process
-- Security best practices for users
-- Known security limitations
-- Coordinated disclosure policy
-- Contact information for security issues
-
-#### CODE_OF_CONDUCT.md
-- Based on Contributor Covenant 2.0
-- Clear behavioral expectations
-- Enforcement guidelines
-- Community-specific values for security research
-- Reporting mechanisms
-
-#### ARCHITECTURE.md
-- System architecture diagrams
-- Component structure (current and planned)
-- Data flow diagrams
-- Security architecture
-- Integration points
-- Performance architecture
-- Deployment models
-- Monitoring and observability
-
-#### TROUBLESHOOTING.md
-- 20+ common issues with solutions
-- Categorized by issue type:
-  - Installation issues
-  - Runtime issues
-  - Update issues
-  - Performance issues
-  - Security issues
-- Step-by-step resolution procedures
-- Commands for diagnosis
-- Prevention tips
-
----
-
-## 📊 Gap Analysis Coverage
-
-### Documentation Gaps Addressed
-
-| Gap Identified | Solution Implemented |
-|----------------|---------------------|
-| ❌ No CHANGELOG.md | ✅ Created with full version history |
-| ❌ No CONTRIBUTING.md | ✅ Comprehensive guide created |
-| ❌ No SECURITY.md | ✅ Security policy documented |
-| ❌ No CODE_OF_CONDUCT.md | ✅ Community guidelines established |
-| ❌ No architecture docs | ✅ Detailed architecture document |
-| ❌ No troubleshooting guide | ✅ 20+ issues documented |
-| ❌ Inconsistent naming | ✅ All references corrected |
-| ❌ Missing prerequisites | ✅ Added to README |
-
-### Code Quality Issues Documented
-
-| Issue | Documentation Reference |
-|-------|------------------------|
-| Monolithic script | ARCHITECTURE.md - Planned modular structure |
-| No unit tests | CONTRIBUTING.md - Testing guidelines |
-| Error handling | CONTRIBUTING.md - Coding standards |
-| Logging standardization | ARCHITECTURE.md - Logging architecture |
-| Hardcoded paths | GAP_ANALYSIS.md - Identified for future fix |
-| Security concerns | SECURITY.md - Mitigations and best practices |
-
----
-
-## 🎯 Next Steps (Recommendations)
-
-### Phase 1: Immediate Actions (Week 1-2)
-
-1. **Review and Validate**
-   - [ ] Review all new documentation files
-   - [ ] Verify accuracy of technical details
-   - [ ] Test troubleshooting procedures
-   - [ ] Validate architecture diagrams
-
-2. **Repository Cleanup**
-   - [ ] Commit all changes to Git
-   - [ ] Create appropriate Git tags (v2.0)
-   - [ ] Update GitHub repository settings
-   - [ ] Enable GitHub Issues templates
-
-3. **Community Setup**
-   - [ ] Configure GitHub Discussions
-   - [ ] Set up issue templates
-   - [ ] Enable security advisories
-   - [ ] Add contact email for security reports
-
-### Phase 2: Content Enhancement (Week 3-4)
-
-1. **Script Improvements**
-   - [ ] Add input sanitization functions
-   - [ ] Implement signature verification
-   - [ ] Add secure temp file creation
-   - [ ] Standardize logging across all functions
-
-2. **Testing Framework**
-   - [ ] Create `tests/` directory structure
-   - [ ] Write unit tests for core functions
-   - [ ] Create integration test scenarios
-   - [ ] Set up CI/CD pipeline
-
-3. **Additional Documentation**
-   - [ ] Create video tutorials
-   - [ ] Add architecture diagrams (visual)
-   - [ ] Write API documentation (if applicable)
-   - [ ] Create quick-start guides
-
-### Phase 3: Feature Development (Month 2-3)
-
-Based on GAP_ANALYSIS.md recommendations:
-
-1. **Modular Refactoring**
-   - Split monolithic script into components
-   - Create library structure as per ARCHITECTURE.md
-   - Implement proper error handling
-   - Add configuration management
-
-2. **New Features**
-   - PDF report generation
-   - REST API implementation
-   - Multi-user support
-   - SIEM integrations
-
-3. **Security Enhancements**
-   - Role-based access control
-   - Encrypted configuration storage
-   - Comprehensive audit logging
-   - Automated security scanning
-
----
-
-## 📈 Metrics & Statistics
-
-### Documentation Coverage
-
-| Metric | Before | After | Improvement |
-|--------|--------|-------|-------------|
-| Markdown files | 2 | 8 | +300% |
-| Total documentation | ~27KB | ~102KB | +278% |
-| Topics covered | Basic | Comprehensive | Significant |
-| Issue resolution guides | 0 | 20+ | +∞ |
-
-### Repository Health
-
-| Aspect | Status |
-|--------|--------|
-| License | ✅ Present (MIT) |
-| README | ✅ Comprehensive |
-| Contributing Guide | ✅ Complete |
-| Security Policy | ✅ Complete |
-| Code of Conduct | ✅ Complete |
-| Changelog | ✅ Complete |
-| Architecture Docs | ✅ Complete |
-| Troubleshooting | ✅ Complete |
-| Issue Templates | ⏳ Recommended |
-| PR Template | ⏳ Recommended |
-
----
-
-## 🔗 Documentation Cross-References
-
-```
-README.md
-├── Links to CHANGELOG.md (version info)
-├── Links to CONTRIBUTING.md (how to help)
-├── Links to SECURITY.md (reporting issues)
-├── Links to CODE_OF_CONDUCT.md (community rules)
-├── Links to ARCHITECTURE.md (system design)
-├── Links to TROUBLESHOOTING.md (problem solving)
-└── Links to GAP_ANALYSIS.md (roadmap)
-
-CONTRIBUTING.md
-├── References CODE_OF_CONDUCT.md
-├── References SECURITY.md
-└── References ARCHITECTURE.md
-
-SECURITY.md
-├── References supported versions in CHANGELOG.md
-└── References known limitations in GAP_ANALYSIS.md
-
-ARCHITECTURE.md
-├── References planned features in CHANGELOG.md
-└── References security model in SECURITY.md
-
-TROUBLESHOOTING.md
-├── References installation in README.md
-└── References logs documented in ARCHITECTURE.md
+```bash
+./verify-local.sh   # ALL CHECKS PASSED (8)
 ```
 
 ---
 
-## 📝 Maintenance Guidelines
-
-### Updating Documentation
-
-1. **When adding features:**
-   - Update CHANGELOG.md
-   - Update README.md feature list
-   - Update ARCHITECTURE.md if architecture changes
-   - Update TROUBLESHOOTING.md with potential issues
-
-2. **When fixing bugs:**
-   - Update CHANGELOG.md
-   - Add to TROUBLESHOOTING.md if common issue
-   - Update SECURITY.md if security-related
-
-3. **When deprecating features:**
-   - Update CHANGELOG.md
-   - Add migration notes
-   - Update README.md examples
-
-### Review Cycle
-
-- **Monthly**: Review troubleshooting guide for new issues
-- **Quarterly**: Review architecture documentation
-- **Per Release**: Update changelog and README
-- **Annually**: Full documentation audit
-
----
-
-## 🎉 Success Criteria
-
-All original gaps identified in GAP_ANALYSIS.md have been addressed:
-
-✅ **Documentation Gaps** - All 8 missing files created  
-✅ **Naming Consistency** - All references corrected  
-✅ **Prerequisites** - Clearly documented  
-✅ **Security Policy** - Comprehensive policy in place  
-✅ **Contributing Guide** - Detailed guidelines provided  
-✅ **Architecture** - Fully documented  
-✅ **Troubleshooting** - 20+ common issues covered  
-
----
-
-## 📞 Support Resources
-
-For questions about these improvements:
-
-- **GitHub Issues**: https://github.com/Masriyan/Kalitelligence/issues
-- **GitHub Discussions**: https://github.com/Masriyan/Kalitelligence/discussions
-- **Security Reports**: See SECURITY.md for contact information
-
----
-
-**Document Created**: December 2024  
-**Version**: 1.0  
-**Status**: Complete ✅
-
----
-
-*This improvement summary demonstrates the commitment to making Kalitelligence a professional, well-documented, and community-friendly threat intelligence tool.*
+*Record kept honest: if a doc claims it, an installer builds it, and the harness proves it.*
